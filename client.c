@@ -1,68 +1,56 @@
 #include <stdio.h>
-#include <unistd.h>
-#include <netdb.h>
-#include <string.h>
-#include <sys/socket.h>
 #include <stdlib.h>
-#include <arpa/inet.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>   // For sockaddr_in, inet functions
+#include <sys/socket.h>  // For socket functions
+#include <netinet/in.h>  // For sockaddr_in
 
 int main() {
-    int sd, sc;
-    char request[1024];
-    char fileName[256];
-    struct sockaddr_in srvadr;
+    // Create TCP socket
+    char filename[1024];
+    char message[1024];
     FILE *f;
-
-    // Create socket
-    sd = socket(AF_INET, SOCK_STREAM, 0);
-    if (sd < 0) {
-        perror("Socket Error");
-        exit(1);
+    int client_socket = socket(AF_INET, SOCK_STREAM, 0);
+    if (client_socket <= 0) {
+        printf("Failed to create socket\n");
+        return 1;
     }
-    printf("Client started.\n");
+    printf("Client socket created successfully\n");
+    printf("Trying to connect...\n");
 
-    // Prepare server address
-    srvadr.sin_family = AF_INET;
-    srvadr.sin_port = htons(4321);
-    inet_pton(AF_INET, "127.0.0.1", &srvadr.sin_addr);
+    // Configure server address
+    struct sockaddr_in server_address;
+    memset(&server_address, 0, sizeof(server_address));
+    server_address.sin_family = AF_INET;
+    server_address.sin_port = htons(8080);           // Server port
+    server_address.sin_addr.s_addr = htonl(INADDR_ANY); // Localhost
 
     // Connect to server
-    sc = connect(sd, (struct sockaddr *)&srvadr, sizeof(srvadr));
-    if (sc < 0) {
-        perror("Connect Error");
-        exit(1);
+    int connection = connect(client_socket, (struct sockaddr *)&server_address, sizeof(server_address));
+    if (connection < 0) {
+        printf("Invalid IP or port\n");
+        return 1;
     }
-    printf("Connected to server.\n");
-
-    // Get filename from user
-    printf("Enter the name of the file to send: ");
-    fgets(fileName, sizeof(fileName), stdin);
-    fileName[strcspn(fileName, "\n")] = '\0';  // remove newline
-
-    // Send filename
-    send(sd, fileName, strlen(fileName), 0);
-
-    // Open file for reading
-    f = fopen(fileName, "r");
-    if (!f) {
-        perror("File Open Error");
-        close(sd);
-        exit(1);
+    printf("Connected!\n");
+    printf("please provide the file that oyu are trying to send: ");
+    fgets(filename,sizeof(filename),stdin);
+    filename[strcspn(filename,"\n")] = '\0';
+    f=fopen(filename,"r");
+    if (f == NULL) {
+        perror("File not found");
+        close(client_socket);
+        return 1;
     }
+    send(client_socket,filename,strlen(filename),0);
 
-    // Send file contents
-    printf("Sending file data...\n");
-    while (fgets(request, sizeof(request), f) != NULL) {
-        send(sd, request, strlen(request), 0);
+    while(fgets(message,sizeof(message),f) != NULL){
+        send(client_socket, message, strlen(message), 0);
     }
-
-    // Send end of file marker
-    send(sd, "EOF", strlen("EOF"), 0);
+    send(client_socket, "EOF", strlen("EOF"), 0);
     printf("File sent successfully.\n");
-
     fclose(f);
-    close(sd);
-
-    printf("Client closed.\n");
+    
+    close(client_socket);
     return 0;
 }
